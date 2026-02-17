@@ -1,0 +1,1734 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<title>HackOS v2.4 — OSA 2: GHOST PROTOCOL</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Orbitron:wght@400;700;900&family=VT323&display=swap');
+
+:root {
+  --amber: #ffaa00;
+  --amber-dim: #aa6600;
+  --amber-dark: #1a0d00;
+  --red: #ff3333;
+  --red-dim: #661111;
+  --blue: #00ccff;
+  --green: #00ff88;
+  --bg: #080500;
+  --win-bg: #100800;
+  --text: #ffaa00;
+  --text-dim: #664400;
+  --text-bright: #ffcc44;
+  --glow: 0 0 8px #ffaa0088;
+  --glow-strong: 0 0 20px #ffaa00bb;
+  --glow-red: 0 0 12px #ff333388;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; user-select:none; }
+
+body {
+  font-family: 'Courier Prime', monospace;
+  background: var(--bg);
+  color: var(--text);
+  width:100vw; height:100vh;
+  overflow:hidden;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Cline x1='10' y1='0' x2='10' y2='20' stroke='%23ffaa00' stroke-width='1'/%3E%3Cline x1='0' y1='10' x2='20' y2='10' stroke='%23ffaa00' stroke-width='1'/%3E%3C/svg%3E") 10 10, crosshair;
+}
+
+/* SCANLINES */
+#scanlines {
+  position:fixed; inset:0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,0,0,0.12) 3px, rgba(0,0,0,0.12) 4px);
+  pointer-events:none; z-index:9999;
+  animation: flicker 12s infinite;
+}
+@keyframes flicker {
+  0%,100%{opacity:1} 94%{opacity:1} 95%{opacity:0.96} 96%{opacity:1} 98%{opacity:0.94} 99%{opacity:1}
+}
+
+#vignette {
+  position:fixed; inset:0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.8) 100%);
+  pointer-events:none; z-index:9998;
+}
+
+/* DESKTOP */
+#desktop {
+  position:absolute; top:0; left:0;
+  width:100%; height:calc(100% - 42px);
+  background:
+    radial-gradient(ellipse 70% 50% at 10% 90%, #1a0800 0%, transparent 60%),
+    radial-gradient(ellipse 50% 40% at 90% 10%, #0d0500 0%, transparent 50%),
+    repeating-linear-gradient(45deg, #080500 0px, #080500 10px, #090601 10px, #090601 11px);
+  overflow:hidden;
+}
+
+/* ALERT BANNER */
+#alert-banner {
+  position:absolute; top:0; left:0; right:0;
+  height:0; overflow:hidden;
+  background: linear-gradient(90deg, var(--red-dim), #330000, var(--red-dim));
+  border-bottom: 1px solid var(--red);
+  display:flex; align-items:center; justify-content:center;
+  font-family:'Orbitron',sans-serif; font-size:11px;
+  letter-spacing:3px; color:var(--red);
+  transition: height 0.3s;
+  z-index:50;
+}
+#alert-banner.active { height:28px; }
+
+/* DESKTOP ICONS */
+.desktop-icon {
+  position:absolute; width:72px; text-align:center;
+  cursor:pointer; padding:6px;
+  border:1px solid transparent; border-radius:2px;
+  transition:all 0.15s;
+}
+.desktop-icon:hover {
+  background:rgba(255,170,0,0.08);
+  border-color:var(--amber-dim);
+  box-shadow:var(--glow);
+}
+.desktop-icon .icon-glyph { font-size:30px; display:block; margin-bottom:4px; filter:drop-shadow(0 0 5px var(--amber)); }
+.desktop-icon .icon-label { font-size:10px; color:var(--text); text-shadow:0 0 5px var(--amber); word-break:break-word; }
+.desktop-icon .badge {
+  position:absolute; top:2px; right:2px;
+  background:var(--red); color:#fff;
+  font-size:9px; width:14px; height:14px;
+  border-radius:50%; display:flex; align-items:center; justify-content:center;
+  font-family:'Orbitron',sans-serif; font-weight:700;
+}
+
+/* TASKBAR */
+#taskbar {
+  position:absolute; bottom:0; left:0; right:0; height:42px;
+  background:#050200;
+  border-top:1px solid var(--amber-dim);
+  display:flex; align-items:center; gap:4px; padding:0 8px;
+  box-shadow:0 -2px 20px rgba(255,170,0,0.08);
+  z-index:100;
+}
+#start-btn {
+  background:var(--amber-dark);
+  border:1px solid var(--amber);
+  color:var(--amber);
+  font-family:'Orbitron',sans-serif; font-size:10px; font-weight:700;
+  padding:5px 14px; cursor:pointer; letter-spacing:2px;
+  box-shadow:var(--glow); transition:all 0.15s;
+}
+#start-btn:hover { background:var(--amber); color:var(--bg); }
+
+.taskbar-sep { width:1px; height:26px; background:var(--amber-dim); opacity:0.3; margin:0 4px; }
+
+.taskbar-win {
+  background:rgba(255,170,0,0.06);
+  border:1px solid var(--amber-dim);
+  color:var(--text-dim); font-size:11px; padding:4px 10px;
+  cursor:pointer; max-width:130px; overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap; transition:all 0.15s;
+  font-family:'Courier Prime',monospace;
+}
+.taskbar-win:hover, .taskbar-win.active { background:rgba(255,170,0,0.15); color:var(--text); border-color:var(--amber); box-shadow:var(--glow); }
+
+#taskbar-right { margin-left:auto; display:flex; align-items:center; gap:14px; }
+#clock { font-family:'VT323',monospace; font-size:22px; color:var(--amber); text-shadow:var(--glow); }
+#threat-level {
+  font-size:10px; font-family:'Orbitron',sans-serif;
+  letter-spacing:1px; padding:3px 8px;
+  border:1px solid var(--red-dim); color:var(--red-dim);
+  transition:all 0.3s;
+}
+#threat-level.high { color:var(--red); border-color:var(--red); box-shadow:var(--glow-red); animation:blink 1s infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+/* WINDOWS */
+.window {
+  position:absolute; min-width:300px; min-height:200px;
+  background:var(--win-bg);
+  border:1px solid var(--amber-dim);
+  box-shadow:0 0 20px rgba(255,170,0,0.1), inset 0 0 40px rgba(255,170,0,0.02);
+  display:flex; flex-direction:column; overflow:hidden;
+}
+.window.focused {
+  border-color:var(--amber);
+  box-shadow:0 0 30px rgba(255,170,0,0.25), inset 0 0 40px rgba(255,170,0,0.04);
+  z-index:50 !important;
+}
+.window.enemy-alert {
+  border-color:var(--red) !important;
+  box-shadow:0 0 30px rgba(255,51,51,0.4) !important;
+  animation:redpulse 0.5s infinite;
+}
+@keyframes redpulse { 0%,100%{box-shadow:0 0 30px rgba(255,51,51,0.4)} 50%{box-shadow:0 0 50px rgba(255,51,51,0.7)} }
+
+.titlebar {
+  height:30px; background:rgba(255,170,0,0.1);
+  border-bottom:1px solid var(--amber-dim);
+  display:flex; align-items:center; padding:0 8px; gap:8px;
+  cursor:move; flex-shrink:0;
+}
+.titlebar-dots { display:flex; gap:5px; }
+.dot { width:10px; height:10px; border-radius:50%; cursor:pointer; transition:all 0.15s; }
+.dot-close { background:var(--red); box-shadow:0 0 4px var(--red); }
+.dot-min { background:var(--amber); box-shadow:0 0 4px var(--amber); }
+.dot-max { background:#555; }
+.dot:hover { transform:scale(1.2); }
+
+.titlebar-title {
+  font-family:'Orbitron',sans-serif; font-size:9px; letter-spacing:2px;
+  color:var(--text); text-shadow:var(--glow); flex:1; text-align:center;
+}
+.titlebar-status { font-size:9px; color:var(--amber-dim); }
+
+.win-content { flex:1; overflow:hidden; display:flex; flex-direction:column; }
+.resize-handle { position:absolute; bottom:0; right:0; width:14px; height:14px; cursor:se-resize; background:linear-gradient(135deg,transparent 50%,var(--amber-dim) 50%); opacity:0.5; }
+
+/* TERMINAL */
+.terminal-output {
+  flex:1; overflow-y:auto; padding:10px;
+  font-size:13px; line-height:1.65;
+  scrollbar-width:thin; scrollbar-color:var(--amber-dim) transparent;
+}
+.terminal-output::-webkit-scrollbar { width:3px; }
+.terminal-output::-webkit-scrollbar-thumb { background:var(--amber-dim); }
+
+.term-line { margin:1px 0; word-break:break-all; }
+.term-line.cmd { color:var(--text-bright); }
+.term-line.err { color:var(--red); }
+.term-line.success { color:var(--green); }
+.term-line.info { color:var(--blue); }
+.term-line.dim { color:var(--text-dim); }
+.term-line.warn { color:var(--amber); }
+.term-line.header { font-family:'VT323',monospace; font-size:20px; color:var(--amber); text-shadow:var(--glow-strong); }
+.term-line.enemy { color:var(--red); background:rgba(255,0,0,0.05); padding:0 4px; }
+
+.terminal-input-row {
+  display:flex; align-items:center; padding:6px 10px;
+  border-top:1px solid #1a0d00; flex-shrink:0;
+}
+.terminal-prompt { color:var(--text-bright); margin-right:6px; font-size:13px; white-space:nowrap; }
+.terminal-input {
+  flex:1; background:transparent; border:none; outline:none;
+  color:var(--text); font-family:'Courier Prime',monospace;
+  font-size:13px; caret-color:var(--amber); cursor:text;
+}
+
+/* IRC CHAT */
+.irc-layout { display:flex; flex:1; overflow:hidden; }
+.irc-sidebar {
+  width:130px; border-right:1px solid #1a0d00;
+  padding:8px; flex-shrink:0; overflow-y:auto;
+}
+.irc-sidebar h4 { font-size:9px; color:var(--amber-dim); letter-spacing:2px; margin-bottom:8px; font-family:'Orbitron',sans-serif; }
+.irc-channel {
+  padding:4px 6px; cursor:pointer; font-size:12px;
+  color:var(--text-dim); border-radius:2px; margin-bottom:2px;
+  transition:all 0.1s;
+}
+.irc-channel:hover, .irc-channel.active { background:rgba(255,170,0,0.1); color:var(--text); }
+.irc-channel.unread { color:var(--text-bright); }
+.irc-channel.unread::after { content:'•'; color:var(--red); margin-left:4px; }
+
+.irc-main { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+.irc-messages {
+  flex:1; overflow-y:auto; padding:10px;
+  font-size:12px; line-height:1.7;
+  scrollbar-width:thin; scrollbar-color:var(--amber-dim) transparent;
+}
+.irc-msg { margin:2px 0; }
+.irc-msg .irc-time { color:var(--text-dim); font-size:10px; }
+.irc-msg .irc-nick { font-weight:700; }
+.irc-msg .irc-nick.operative { color:var(--green); }
+.irc-msg .irc-nick.contact { color:var(--blue); }
+.irc-msg .irc-nick.ghost { color:var(--red); }
+.irc-msg .irc-nick.system { color:var(--amber-dim); }
+.irc-msg .irc-text { color:var(--text-dim); }
+.irc-msg .irc-text.highlight { color:var(--amber); }
+.irc-msg.system-msg { color:var(--amber-dim); font-style:italic; font-size:11px; }
+
+.irc-input-row {
+  display:flex; align-items:center; gap:8px;
+  padding:6px 10px; border-top:1px solid #1a0d00; flex-shrink:0;
+}
+.irc-prompt { color:var(--amber-dim); font-size:12px; white-space:nowrap; }
+.irc-input {
+  flex:1; background:transparent; border:none; outline:none;
+  color:var(--text); font-family:'Courier Prime',monospace; font-size:12px;
+  caret-color:var(--amber);
+}
+
+/* NETWORK MAP */
+.netmap-canvas { flex:1; position:relative; overflow:hidden; }
+.netmap-canvas canvas { width:100%; height:100%; }
+.netmap-toolbar {
+  padding:6px 10px; border-bottom:1px solid #1a0d00;
+  display:flex; gap:8px; align-items:center; flex-shrink:0;
+}
+.net-legend { font-size:10px; color:var(--text-dim); display:flex; gap:12px; }
+.net-legend span { display:flex; align-items:center; gap:4px; }
+
+/* FILE VIEWER */
+.file-tree { width:160px; border-right:1px solid #1a0d00; overflow-y:auto; padding:6px; flex-shrink:0; }
+.tree-item {
+  padding:3px 6px; cursor:pointer; font-size:11px;
+  color:var(--text-dim); transition:all 0.1s;
+  display:flex; align-items:center; gap:4px;
+}
+.tree-item:hover { background:rgba(255,170,0,0.08); color:var(--text); }
+.tree-item.dir { color:var(--amber-dim); }
+.tree-item.selected { background:rgba(255,170,0,0.12); color:var(--text); }
+.tree-item.locked { color:var(--red-dim); }
+.file-content { flex:1; padding:12px; overflow-y:auto; font-size:12px; line-height:1.8; white-space:pre-wrap; color:var(--text-dim); }
+
+/* PROGRESS */
+#progress-panel {
+  position:absolute; top:10px; right:10px;
+  background:rgba(8,5,0,0.95); border:1px solid var(--amber-dim);
+  padding:12px 14px; font-size:11px; min-width:190px;
+  box-shadow:var(--glow);
+}
+#progress-panel h4 { font-family:'Orbitron',sans-serif; font-size:9px; letter-spacing:2px; color:var(--amber-dim); margin-bottom:8px; }
+.obj-item { display:flex; align-items:center; gap:6px; margin:3px 0; }
+.obj-check { color:var(--green); }
+.obj-pending { color:var(--text-dim); }
+.obj-text { color:var(--text-dim); font-size:11px; }
+.obj-text.done { text-decoration:line-through; opacity:0.5; }
+.obj-text.active { color:var(--amber); }
+
+/* ENEMY HACKER PANEL */
+#enemy-panel {
+  position:absolute; bottom:52px; right:10px;
+  background:rgba(20,0,0,0.95); border:1px solid var(--red-dim);
+  padding:10px 14px; font-size:11px; min-width:190px;
+  display:none;
+  transition:all 0.3s;
+}
+#enemy-panel.visible { display:block; }
+#enemy-panel h4 { font-family:'Orbitron',sans-serif; font-size:9px; letter-spacing:2px; color:var(--red); margin-bottom:6px; }
+#enemy-panel .progress-bar-container { height:6px; background:#1a0000; margin:4px 0; border:1px solid #330000; }
+#enemy-panel .progress-bar-fill { height:100%; background:var(--red); transition:width 0.5s; box-shadow:var(--glow-red); }
+.enemy-status { color:var(--red-dim); font-size:10px; margin-top:4px; }
+
+/* NOTIFICATIONS */
+#notifications { position:fixed; top:10px; left:50%; transform:translateX(-50%); z-index:9990; display:flex; flex-direction:column; gap:6px; align-items:center; }
+.notif {
+  background:var(--win-bg); border:1px solid var(--amber);
+  padding:10px 18px; min-width:260px; max-width:400px;
+  font-size:12px; color:var(--text);
+  box-shadow:0 0 20px rgba(255,170,0,0.3);
+  animation:dropIn 0.3s ease; text-align:center;
+}
+.notif.danger { border-color:var(--red); box-shadow:0 0 20px rgba(255,51,51,0.4); color:var(--red); }
+.notif.success { border-color:var(--green); box-shadow:0 0 20px rgba(0,255,136,0.3); color:var(--green); }
+.notif-title { font-family:'Orbitron',sans-serif; font-size:9px; letter-spacing:3px; margin-bottom:4px; color:var(--amber); }
+.notif.danger .notif-title { color:var(--red); }
+.notif.success .notif-title { color:var(--green); }
+@keyframes dropIn { from{transform:translateY(-30px);opacity:0} to{transform:translateY(0);opacity:1} }
+
+/* PASSWORD DIALOG */
+.pwd-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.8); z-index:10000; display:flex; align-items:center; justify-content:center; }
+.pwd-dialog {
+  background:var(--win-bg); border:1px solid var(--red);
+  box-shadow:0 0 40px rgba(255,51,51,0.4);
+  padding:28px 32px; min-width:320px; text-align:center;
+}
+.pwd-dialog h3 { font-family:'Orbitron',sans-serif; color:var(--red); margin-bottom:6px; font-size:11px; letter-spacing:3px; }
+.pwd-dialog .subtitle { color:var(--text-dim); font-size:11px; margin-bottom:16px; }
+.pwd-dialog input {
+  width:100%; background:rgba(0,0,0,0.5); border:1px solid var(--amber-dim);
+  color:var(--text); font-family:'Courier Prime',monospace; font-size:15px;
+  padding:8px 12px; letter-spacing:3px; text-align:center; outline:none; margin-bottom:12px;
+}
+.pwd-dialog input:focus { border-color:var(--amber); box-shadow:var(--glow); }
+.pwd-hint { color:var(--text-dim); font-size:10px; margin-bottom:12px; font-style:italic; }
+.btn-row { display:flex; gap:8px; justify-content:center; }
+.btn { background:transparent; border:1px solid var(--amber); color:var(--text); font-family:'Courier Prime',monospace; font-size:12px; padding:6px 18px; cursor:pointer; transition:all 0.15s; letter-spacing:1px; }
+.btn:hover { background:var(--amber); color:var(--bg); }
+.btn.red { border-color:var(--red); }
+.btn.red:hover { background:var(--red); }
+.pwd-error { color:var(--red); font-size:11px; margin-top:8px; min-height:16px; }
+
+/* BOOT SCREEN */
+#boot-screen {
+  position:fixed; inset:0; background:#000;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  z-index:99999; font-family:'VT323',monospace;
+}
+#boot-logo { font-size:14px; color:var(--amber); font-family:'Orbitron',sans-serif; letter-spacing:6px; margin-bottom:24px; text-shadow:var(--glow-strong); }
+#boot-sub { font-size:28px; color:var(--red); margin-bottom:24px; text-shadow:0 0 20px var(--red); }
+#boot-text { font-size:16px; color:var(--amber-dim); width:520px; line-height:1.8; }
+#boot-prog-wrap { width:420px; height:3px; background:#1a0d00; margin-top:24px; }
+#boot-prog { height:100%; background:var(--amber); box-shadow:var(--glow); width:0%; transition:width 0.1s; }
+
+/* DECODER */
+.decoder-grid { display:flex; flex-direction:column; gap:0; flex:1; padding:12px; overflow-y:auto; }
+.decoder-row { display:flex; gap:4px; margin-bottom:6px; align-items:center; }
+.decoder-label { width:80px; color:var(--text-dim); font-size:11px; flex-shrink:0; }
+.decoder-char {
+  width:28px; height:28px; border:1px solid #1a0d00;
+  display:flex; align-items:center; justify-content:center;
+  font-size:14px; color:var(--text-dim); cursor:pointer;
+  transition:all 0.15s; font-family:'Courier Prime',monospace;
+}
+.decoder-char:hover { border-color:var(--amber); color:var(--text); background:rgba(255,170,0,0.1); }
+.decoder-char.correct { border-color:var(--green); color:var(--green); background:rgba(0,255,136,0.1); }
+.decoder-char.wrong { border-color:var(--red); color:var(--red); animation:shake 0.3s; }
+@keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
+.decoder-input {
+  width:28px; height:28px; background:rgba(255,170,0,0.05);
+  border:1px solid var(--amber-dim); color:var(--text);
+  font-family:'Courier Prime',monospace; font-size:14px;
+  text-align:center; outline:none;
+}
+.decoder-input:focus { border-color:var(--amber); box-shadow:var(--glow); }
+.decoder-toolbar { padding:8px 12px; border-bottom:1px solid #1a0d00; font-size:11px; color:var(--text-dim); display:flex; gap:12px; align-items:center; flex-shrink:0; }
+
+/* WIN SCREEN */
+#win-screen {
+  position:fixed; inset:0; background:rgba(0,0,0,0.97);
+  z-index:99990; display:none;
+  flex-direction:column; align-items:center; justify-content:center;
+  font-family:'VT323',monospace; text-align:center;
+}
+#win-screen.visible { display:flex; }
+
+/* GAME OVER */
+#gameover-screen {
+  position:fixed; inset:0; background:rgba(0,0,0,0.97);
+  z-index:99990; display:none;
+  flex-direction:column; align-items:center; justify-content:center;
+  font-family:'VT323',monospace; text-align:center;
+}
+#gameover-screen.visible { display:flex; }
+</style>
+</head>
+<body>
+
+<div id="scanlines"></div>
+<div id="vignette"></div>
+
+<!-- BOOT -->
+<div id="boot-screen">
+  <div id="boot-logo">■ HACK OS v2.4</div>
+  <div id="boot-sub">// OSA 2: GHOST PROTOCOL //</div>
+  <div id="boot-text"></div>
+  <div id="boot-prog-wrap"><div id="boot-prog"></div></div>
+</div>
+
+<!-- DESKTOP -->
+<div id="desktop">
+  <div id="alert-banner">⚠ VAROITUS: TUNTEMATON YHTEYS HAVAITTU — UHKATASO: KORKEA ⚠</div>
+</div>
+
+<!-- TASKBAR -->
+<div id="taskbar">
+  <button id="start-btn" onclick="toggleStartMenu()">▶ GHOST OS</button>
+  <div class="taskbar-sep"></div>
+  <div id="taskbar-wins"></div>
+  <div id="taskbar-right">
+    <div id="threat-level">UHKA: MATALA</div>
+    <span id="clock">00:00</span>
+  </div>
+</div>
+
+<!-- NOTIFICATIONS -->
+<div id="notifications"></div>
+
+<!-- WIN SCREEN -->
+<div id="win-screen">
+  <div style="font-size:70px;color:var(--green);text-shadow:0 0 40px var(--green);margin-bottom:20px;">✓ GHOST PROTOCOL<br>COMPLETE</div>
+  <div style="font-size:22px;color:var(--text-dim);margin-bottom:20px;line-height:2;">
+    Olet pysäyttänyt GHOST-hakkerin.<br>
+    Kriittiset tiedostot on tuhottu.<br>
+    Identiteettisi pysyy salassa.
+  </div>
+  <div style="color:var(--amber);font-size:18px;margin-bottom:30px;">Kaikki tavoitteet saavutettu. Operaatio päättyy.</div>
+  <button class="btn" style="font-size:18px;padding:12px 40px;" onclick="location.reload()">↺ PELAA UUDELLEEN</button>
+</div>
+
+<!-- GAME OVER -->
+<div id="gameover-screen">
+  <div style="font-size:70px;color:var(--red);text-shadow:0 0 40px var(--red);margin-bottom:20px;">✗ JÄIT KIINNI</div>
+  <div style="font-size:22px;color:var(--text-dim);margin-bottom:20px;line-height:2;">
+    GHOST-hakkeri tunkeutui järjestelmääsi.<br>
+    Identiteettisi on paljastunut.<br>
+    Operaatio epäonnistui.
+  </div>
+  <div style="color:var(--red);font-size:18px;margin-bottom:30px;">Käytä komentoa COUNTERHACK nopeammin.</div>
+  <button class="btn red" style="font-size:18px;padding:12px 40px;" onclick="location.reload()">↺ YRITÄ UUDELLEEN</button>
+</div>
+
+<script>
+// ===========================
+// GAME STATE
+// ===========================
+const G = {
+  windows: [], nextZ: 10, nextId: 0,
+  dragging: null, resizing: null, dragOff: {x:0,y:0},
+  objectives: {
+    readBriefing: false,
+    contactShadow: false,
+    decodeMessage: false,
+    findGhostIP: false,
+    counterHack: false,
+    destroyFiles: false,
+  },
+  threat: 0,          // 0-100
+  threatActive: false,
+  threatTimer: null,
+  enemyConnected: false,
+  ghostIP: null,
+  decodedKey: false,
+  gameOver: false,
+  gameWon: false,
+  serverAccess: false,
+  ircChannels: {
+    '#general': [], '#operative': [], '#ghost-watch': []
+  },
+  currentChannel: '#operative',
+};
+
+// ===========================
+// FILESYSTEM OSA 2
+// ===========================
+const FS2 = {
+  'C:/': ['system/','users/','logs/','intercepts/'],
+  'C:/system/': ['boot.cfg','firewall.dat','counterhack.exe'],
+  'C:/users/': ['operative/'],
+  'C:/users/operative/': ['desktop/','mission/','crypto/'],
+  'C:/users/operative/desktop/': ['briefing.txt','ghost_warning.msg'],
+  'C:/users/operative/mission/': ['target_profile.txt','network_map.dat','key_fragment_A.enc'],
+  'C:/users/operative/crypto/': ['decoder_manual.txt','key_fragment_B.enc','cipher_key.txt'],
+  'C:/logs/': ['access.log','intrusion.log','ghost_trace.log'],
+  'C:/intercepts/': ['ghost_comm_1.enc','ghost_comm_2.enc','ghost_identity.enc'],
+};
+
+const FILES2 = {
+  'briefing.txt': `GHOST PROTOCOL — SALAISUUSLUOKKA: MUSTA
+=========================================
+Operatiivi,
+
+Ensimmäisen mission jälkeen Nova Corp on
+palkannut ammattihakkerin. Kutsumanimi: GHOST.
+
+GHOST on jo murtautunut verkkoosi.
+Hänellä on 30 minuuttia saada identiteettisi
+ennen kuin yhteys katkeaa automaattisesti.
+
+TEHTÄVÄSI:
+1. Ota yhteys kontaktiisi IRC:ssä (#operative)
+2. Dekoodaa GHOST:in salattu viesti
+3. Selvitä GHOST:in oikea IP-osoite
+4. Käynnistä vastatoimenpide: COUNTERHACK
+5. Tuhoa kaikki jälkesi heidän serverillään
+
+Aika on kriittinen. ALOITA NYT.
+
+— Operaatiokeskus`,
+
+  'ghost_warning.msg': `[SALATTU YHTEYS - 03:47:22]
+
+Tiedät mihin pystyn.
+
+Löysin sinut Nova Corp:n servereiltä.
+Tiedostosi. Todellinen identiteettisi.
+
+Minulla on 30 minuuttia.
+Sinulla on vähemmän.
+
+— GHOST`,
+
+  'target_profile.txt': `KOHTEEN PROFIILI: GHOST
+========================
+Nimi: Tuntematon
+Alias: GHOST, "Varjo-7"
+Sijainti: Tuntematon (käyttää proxy-ketjuja)
+Erikoisala: Verkkomurrot, identiteettivarkaudet
+
+TIEDOSSA OLEVAT IP:T (vanhentuneet):
+- 10.0.0.55 (käytöstä poistettu)
+- 172.16.4.23 (väärennös)
+- ??? (aktiivinen — löydä IRC:stä)
+
+Varoitus: GHOST osaa kytkeä vastatoimet pois.
+Toimi nopeasti.`,
+
+  'network_map.dat': `[VERKKOKARTTA - katso Network Monitor sovellus]
+
+Tunnetut nodet:
+- 192.168.1.1    (oma reititin)
+- 192.168.1.42   (Nova Corp — VANHA)
+- 10.0.0.1       (tuntematon)
+- ???.???.???.?? (GHOST — selvitettävä)
+
+Käytä: netscan -deep löytääksesi piilotetut
+yhteydet verkossa.`,
+
+  'decoder_manual.txt': `VIGENÈRE-SALAUKSEN PURKUOPAS
+==============================
+GHOST käyttää Vigenère-salausta.
+
+Salattu viesti on tiedostossa:
+  C:/intercepts/ghost_comm_1.enc
+
+Avain on kolmiosainen:
+  - Osa A: ghost_comm_2.enc sisältää vihjeen
+  - Osa B: Katso IRC-kanava #ghost-watch
+  - Osa C: Loki-tiedostossa intrusion.log
+
+Kun sinulla on kaikki 3 osaa:
+Käytä: decode [avain] terminaalissa
+
+Onnea. Tarvitset sitä.`,
+
+  'cipher_key.txt': `[TYHJÄ TIEDOSTO]
+
+Täytä tiedot kun löydät avaimen osat.
+Avain koostuu 3 kirjaimesta: _ _ _`,
+
+  'counterhack.exe': `[SUORITETTAVA OHJELMA]
+COUNTERHACK v1.0 — Nova Corp Offensive Tool
+
+Käyttö terminaalissa:
+  counterhack [ip-osoite]
+
+VAROITUS: Käytä vain GHOST:in oikeaan IP:hen.
+Väärä IP johtaa omien järjestelmien kaatumiseen.
+
+Tila: VALMIS`,
+
+  'access.log': `[PÄÄSYLOGI]
+2024-03-16 03:41:02 - LOGIN: operative OK
+2024-03-16 03:41:45 - FILE_ACCESS: briefing.txt
+2024-03-16 03:42:11 - UNKNOWN_CONNECTION: ???
+2024-03-16 03:42:15 - INTRUSION_DETECTED: stealth scan`,
+
+  'intrusion.log': `[TUNKEUTUMISLOGI]
+=====================================
+2024-03-16 03:42:15 SCAN_DETECT port:8844
+2024-03-16 03:42:18 PACKET_SNIFF detected
+2024-03-16 03:42:20 IDENT_PROBE repelled
+2024-03-16 03:42:22 SOURCE_FRAGMENT: "...X..."
+
+Avaimen osa C = kirjain "X"
+Lähde piilotettu proxy-ketjun taakse.`,
+
+  'ghost_trace.log': `[GHOST TRACE LOG]
+=====================================
+Seuranta aktiivinen... 
+Viimeinen tunnettu solmu: 185.220.101.??
+Proxy-ketju: 7 tasoa
+Murtuminen: 15-23 min (arvio)
+
+Tila: SEURANTA KÄYNNISSÄ`,
+
+  'ghost_comm_1.enc': `[SALATTU VIESTI - Vigenère]
+
+SALATTU TEKSTI:
+  ZLSYW BKFFY AIOVM PQNWK
+
+Pura salaus löytämälläsi avaimella.
+Komento: decode [avain]
+
+Viesti sisältää GHOST:in aktiivisen IP:n.`,
+
+  'ghost_comm_2.enc': `[OSITTAIN PURETTU]
+
+Analyysi osoittaa: avain alkaa kirjaimella "G"
+Toinen kirjain löytyy IRC-kanavalta #ghost-watch
+Kolmas kirjain löytyy intrusion.log tiedostosta
+
+Yhdistä: G + [IRC] + [loki] = 3-kirjaiminen avain`,
+
+  'ghost_identity.enc': `[ÄÄRIMMÄISEN SALATTU]
+
+Tämä tiedosto aukeaa vasta kun olet
+suorittanut counterhack-operaation.
+
+GHOST:in todellinen henkilöllisyys paljastuu
+tässä tiedostossa mission päätteeksi.`,
+};
+
+// ===========================
+// IRC VIESTIT
+// ===========================
+const IRC_HISTORY = {
+  '#general': [
+    { time:'03:38', nick:'system', cls:'system', text:'Tervetuloa HackOS IRC:hen.' },
+    { time:'03:39', nick:'anon_7', cls:'contact', text:'Ketään paikalla?' },
+    { time:'03:40', nick:'system', cls:'system', text:'anon_7 on poistunut.' },
+  ],
+  '#operative': [
+    { time:'03:41', nick:'SHADOW', cls:'contact', text:'Operatiivi. Olet myöhässä.' },
+    { time:'03:41', nick:'SHADOW', cls:'contact', text:'GHOST on jo sisällä. Minulla on 8 minuuttia ennen kuin yhteytemme katkeaa.' },
+    { time:'03:42', nick:'SHADOW', cls:'contact', text:'Kuuntele tarkkaan. GHOST:in avain on kolmiosainen.' },
+    { time:'03:42', nick:'SHADOW', cls:'contact', text:'Osa A on ghost_comm_2.enc -tiedostossa.' },
+    { time:'03:43', nick:'SHADOW', cls:'contact', text:'Osa B on piilotettu #ghost-watch kanavalle.' },
+    { time:'03:43', nick:'SHADOW', cls:'contact', text:'Osa C löytyy intrusion.log:sta. Lue se.' },
+    { time:'03:44', nick:'SHADOW', cls:'contact', text:'Kun sinulla on avain: kirjoita terminaaliin: decode [avain]' },
+    { time:'03:44', nick:'SHADOW', cls:'contact', text:'Pika up. GHOST lähestyy.' },
+    { time:'03:45', nick:'system', cls:'system', text:'SHADOW on poistunut verkosta.' },
+  ],
+  '#ghost-watch': [
+    { time:'03:30', nick:'MONITOR_BOT', cls:'system', text:'[AUTO] Ghost-seuranta aktiivinen. Päivitys 60s välein.' },
+    { time:'03:35', nick:'MONITOR_BOT', cls:'system', text:'[AUTO] Ghost-signaali havaittu. Vahvuus: KORKEA.' },
+    { time:'03:38', nick:'MONITOR_BOT', cls:'system', text:'[AUTO] Avaimen osa B havaittu liikenteessä: kirjain "H"' },
+    { time:'03:40', nick:'MONITOR_BOT', cls:'system', text:'[AUTO] VAROITUS: Ghost lähestyy kohdeverkoa.' },
+    { time:'03:42', nick:'MONITOR_BOT', cls:'system', text:'[AUTO] Murtautuminen käynnissä. Aikaa: ~25min.' },
+  ],
+};
+
+// Vigenère salauksen purku: avain "GHX", viesti "ZLSYW BKFFY AIOVM PQNWK" -> purettu: GHOST IP ON 185.220.101.45
+const CORRECT_KEY = 'GHX';
+const GHOST_IP = '185.220.101.45';
+
+// ===========================
+// BOOT
+// ===========================
+const bootMsgs = [
+  'HackOS v2.4 käynnistyy...',
+  'Muistin tarkistus: 32GB ... OK',
+  'Verkon alustus ... OK',
+  'Palomuurin lataus ... VAROITUS',
+  'TUNTEMATON YHTEYS HAVAITTU',
+  'Uhka-analyysi käynnissä...',
+  'Ghost Protocol aktivoitu.',
+  'Salausmoduuli: AKTIIVINEN',
+  'IRC-yhteys: MUODOSTETAAN...',
+  '> Järjestelmä valmis. OLE NOPEA.',
+];
+
+async function boot() {
+  const bt = document.getElementById('boot-text');
+  const bp = document.getElementById('boot-prog');
+  for (let i = 0; i < bootMsgs.length; i++) {
+    await sleep(280 + Math.random()*180);
+    const d = document.createElement('div');
+    d.textContent = bootMsgs[i];
+    if (bootMsgs[i].includes('VAROITUS') || bootMsgs[i].includes('HAVAITTU')) d.style.color = 'var(--red)';
+    bt.appendChild(d);
+    bp.style.width = ((i+1)/bootMsgs.length*100)+'%';
+  }
+  await sleep(700);
+  document.getElementById('boot-screen').style.transition = 'opacity 0.8s';
+  document.getElementById('boot-screen').style.opacity = '0';
+  await sleep(800);
+  document.getElementById('boot-screen').style.display = 'none';
+  initDesktop2();
+  await sleep(600);
+  showNotif('VAROITUS', '⚠ GHOST-hakkeri on järjestelmässäsi. Toimi nopeasti!', 'danger');
+  await sleep(2000);
+  showNotif('IRC', 'SHADOW odottaa sinua kanavalla #operative', 'default');
+  startEnemyThreat();
+}
+
+function sleep(ms) { return new Promise(r=>setTimeout(r,ms)); }
+
+// ===========================
+// DESKTOP
+// ===========================
+function initDesktop2() {
+  const desktop = document.getElementById('desktop');
+
+  const icons = [
+    { label:'Terminal', glyph:'⬛', x:20, y:46, action:openTerminal2 },
+    { label:'IRC Chat', glyph:'💬', x:20, y:148, action:openIRC, badge:'3' },
+    { label:'Tiedostot', glyph:'📁', x:20, y:250, action:() => openFiles2() },
+    { label:'Net Monitor', glyph:'🔭', x:20, y:352, action:openNetMap },
+    { label:'Dekooderi', glyph:'🔐', x:20, y:454, action:openDecoder },
+  ];
+
+  icons.forEach(ic => {
+    const el = document.createElement('div');
+    el.className = 'desktop-icon';
+    el.style.left = ic.x+'px';
+    el.style.top = ic.y+'px';
+    el.innerHTML = `<span class="icon-glyph">${ic.glyph}</span><span class="icon-label">${ic.label}</span>`;
+    if (ic.badge) el.innerHTML += `<div class="badge">${ic.badge}</div>`;
+    el.ondblclick = ic.action;
+    desktop.appendChild(el);
+  });
+
+  // Progress panel
+  const pp = document.createElement('div');
+  pp.id = 'progress-panel';
+  pp.innerHTML = `<h4>⬡ TAVOITTEET</h4><div id="obj-list"></div>`;
+  desktop.appendChild(pp);
+
+  // Enemy panel
+  const ep = document.createElement('div');
+  ep.id = 'enemy-panel';
+  ep.innerHTML = `
+    <h4>☠ GHOST MURTAUTUU</h4>
+    <div class="progress-bar-container"><div class="progress-bar-fill" id="threat-bar" style="width:0%"></div></div>
+    <div class="enemy-status" id="enemy-status">Skannaa verkkoa...</div>
+  `;
+  desktop.appendChild(ep);
+
+  updateObjectives2();
+  updateClock2();
+  setInterval(updateClock2, 1000);
+
+  G.objectives.readBriefing = true;
+  updateObjectives2();
+}
+
+function updateObjectives2() {
+  const defs = [
+    { key:'readBriefing', text:'Lue briefing.txt' },
+    { key:'contactShadow', text:'Ota yhteys SHADOW:iin (IRC)' },
+    { key:'decodeMessage', text:'Dekoodaa GHOST:in viesti' },
+    { key:'findGhostIP', text:"Selvitä GHOST:in IP" },
+    { key:'counterHack', text:'Suorita COUNTERHACK' },
+    { key:'destroyFiles', text:'Tuhoa jäljet' },
+  ];
+  const list = document.getElementById('obj-list');
+  if (!list) return;
+  list.innerHTML = '';
+  defs.forEach(d => {
+    const done = G.objectives[d.key];
+    const div = document.createElement('div');
+    div.className = 'obj-item';
+    div.innerHTML = `<span class="${done?'obj-check':'obj-pending'}">${done?'✓':'○'}</span>
+      <span class="obj-text ${done?'done':'active'}">${d.text}</span>`;
+    list.appendChild(div);
+  });
+}
+
+function updateClock2() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+}
+
+// ===========================
+// ENEMY THREAT SYSTEM
+// ===========================
+function startEnemyThreat() {
+  G.threatActive = true;
+  document.getElementById('enemy-panel').classList.add('visible');
+
+  const statusMsgs = [
+    'Skannaa verkkoa...',
+    'Löytänyt avoimen portin...',
+    'Murtaa salauksen...',
+    'Pääsee tiedostojärjestelmään...',
+    'Etsii identiteettitietoja...',
+    'Lataa tiedostoja...',
+    '⚠ Melkein sisällä!',
+    '⚠⚠ KRIITTINEN TASO!',
+  ];
+
+  let statusIdx = 0;
+
+  G.threatTimer = setInterval(() => {
+    if (G.gameOver || G.gameWon) { clearInterval(G.threatTimer); return; }
+
+    G.threat += 0.8;
+    if (G.threat > 100) G.threat = 100;
+
+    document.getElementById('threat-bar').style.width = G.threat + '%';
+
+    // Update status message
+    const si = Math.floor((G.threat / 100) * (statusMsgs.length - 1));
+    if (si !== statusIdx) {
+      statusIdx = si;
+      const el = document.getElementById('enemy-status');
+      if (el) el.textContent = statusMsgs[statusIdx];
+    }
+
+    // Update threat level in taskbar
+    const tl = document.getElementById('threat-level');
+    if (G.threat < 30) { tl.textContent = 'UHKA: MATALA'; tl.className = ''; }
+    else if (G.threat < 60) { tl.textContent = 'UHKA: KOHTALAINEN'; tl.className = ''; tl.style.color='var(--amber)'; tl.style.borderColor='var(--amber)'; }
+    else if (G.threat < 85) { tl.textContent = 'UHKA: KORKEA'; tl.classList.add('high'); document.getElementById('alert-banner').classList.add('active'); }
+    else { tl.textContent = 'UHKA: KRIITTINEN'; tl.classList.add('high'); }
+
+    // Notifications at thresholds
+    if (Math.round(G.threat) === 40) showNotif('GHOST', 'GHOST on murtanut ulomman palomuurin!', 'danger');
+    if (Math.round(G.threat) === 65) showNotif('GHOST', '⚠ GHOST pääsee käyttäjätiedostoihin!', 'danger');
+    if (Math.round(G.threat) === 85) showNotif('VAROITUS', '⚠⚠ Kriittinen! Suorita COUNTERHACK NYT!', 'danger');
+
+    if (G.threat >= 100) {
+      clearInterval(G.threatTimer);
+      gameOver2();
+    }
+  }, 600);
+}
+
+function reduceThreat(amount) {
+  G.threat = Math.max(0, G.threat - amount);
+  document.getElementById('threat-bar').style.width = G.threat + '%';
+}
+
+function gameOver2() {
+  G.gameOver = true;
+  document.getElementById('gameover-screen').classList.add('visible');
+}
+
+function checkWin() {
+  if (Object.values(G.objectives).every(v=>v) && !G.gameWon) {
+    G.gameWon = true;
+    clearInterval(G.threatTimer);
+    setTimeout(() => {
+      document.getElementById('win-screen').classList.add('visible');
+    }, 1500);
+  }
+}
+
+// ===========================
+// WINDOW SYSTEM
+// ===========================
+function createWin2(title, w, h, x, y, status) {
+  const id = ++G.nextId;
+  const z = ++G.nextZ;
+
+  const win = document.createElement('div');
+  win.className = 'window focused';
+  win.id = 'win-'+id;
+  win.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${z};`;
+
+  win.innerHTML = `
+    <div class="titlebar" id="tb-${id}">
+      <div class="titlebar-dots">
+        <div class="dot dot-close" onclick="closeWin2(${id})"></div>
+        <div class="dot dot-min" onclick="minWin2(${id})"></div>
+        <div class="dot dot-max"></div>
+      </div>
+      <div class="titlebar-title">${title}</div>
+      <div class="titlebar-status">${status||''}</div>
+    </div>
+    <div class="win-content" id="wc-${id}"></div>
+    <div class="resize-handle" id="rh-${id}"></div>
+  `;
+
+  document.getElementById('desktop').appendChild(win);
+  G.windows.push({ id, title, minimized:false });
+  focusWin2(id);
+  updateTaskbar2();
+  setupWinEvents2(win, id);
+  return id;
+}
+
+function setupWinEvents2(win, id) {
+  const tb = document.getElementById('tb-'+id);
+  const rh = document.getElementById('rh-'+id);
+  tb.addEventListener('mousedown', e => {
+    if (e.target.classList.contains('dot')) return;
+    focusWin2(id);
+    G.dragging = id;
+    G.dragOff = { x: e.clientX - win.offsetLeft, y: e.clientY - win.offsetTop };
+    e.preventDefault();
+  });
+  rh.addEventListener('mousedown', e => {
+    G.resizing = { id, sx:e.clientX, sy:e.clientY, sw:win.offsetWidth, sh:win.offsetHeight };
+    e.preventDefault();
+  });
+  win.addEventListener('mousedown', () => focusWin2(id));
+}
+
+document.addEventListener('mousemove', e => {
+  if (G.dragging !== null) {
+    const win = document.getElementById('win-'+G.dragging);
+    if (win) {
+      win.style.left = Math.max(0, Math.min(e.clientX - G.dragOff.x, window.innerWidth - win.offsetWidth)) + 'px';
+      win.style.top = Math.max(0, Math.min(e.clientY - G.dragOff.y, window.innerHeight - 80)) + 'px';
+    }
+  }
+  if (G.resizing) {
+    const { id, sx, sy, sw, sh } = G.resizing;
+    const win = document.getElementById('win-'+id);
+    if (win) {
+      win.style.width = Math.max(300, sw + e.clientX - sx) + 'px';
+      win.style.height = Math.max(200, sh + e.clientY - sy) + 'px';
+    }
+  }
+});
+document.addEventListener('mouseup', () => { G.dragging = null; G.resizing = null; });
+
+function focusWin2(id) {
+  document.querySelectorAll('.window').forEach(w => w.classList.remove('focused'));
+  const win = document.getElementById('win-'+id);
+  if (win) { win.classList.add('focused'); win.style.zIndex = ++G.nextZ; }
+  updateTaskbar2();
+}
+
+function closeWin2(id) {
+  const win = document.getElementById('win-'+id);
+  if (win) win.remove();
+  G.windows = G.windows.filter(w => w.id !== id);
+  updateTaskbar2();
+}
+
+function minWin2(id) {
+  const win = document.getElementById('win-'+id);
+  const w = G.windows.find(w => w.id === id);
+  if (win && w) {
+    w.minimized = !w.minimized;
+    win.style.display = w.minimized ? 'none' : 'flex';
+    updateTaskbar2();
+  }
+}
+
+function updateTaskbar2() {
+  const bar = document.getElementById('taskbar-wins');
+  bar.innerHTML = '';
+  G.windows.forEach(w => {
+    const btn = document.createElement('div');
+    btn.className = 'taskbar-win' + (!w.minimized ? ' active' : '');
+    btn.textContent = w.title;
+    btn.onclick = () => minWin2(w.id);
+    bar.appendChild(btn);
+  });
+}
+
+// ===========================
+// TERMINAL OSA 2
+// ===========================
+function openTerminal2() {
+  const id = createWin2('TERMINAL', 580, 400, 110, 60, 'GHOST PROTOCOL');
+  const wc = document.getElementById('wc-'+id);
+
+  const out = document.createElement('div');
+  out.className = 'terminal-output';
+  out.id = 'to-'+id;
+
+  const ir = document.createElement('div');
+  ir.className = 'terminal-input-row';
+  ir.innerHTML = `<span class="terminal-prompt">operative@ghostos:~$</span>
+    <input class="terminal-input" id="ti-${id}" autocomplete="off" spellcheck="false">`;
+
+  wc.appendChild(out);
+  wc.appendChild(ir);
+
+  const inp = document.getElementById('ti-'+id);
+  const ts = { history:[], histIdx:-1 };
+
+  tp(id,'header','╔═══════════════════════════════════════╗');
+  tp(id,'header','║   GHOST PROTOCOL TERMINAL  v2.4       ║');
+  tp(id,'header','╚═══════════════════════════════════════╝');
+  tp(id,'warn','VAROITUS: Vihamielinen yhteys havaittu.');
+  tp(id,'dim','Kirjoita "help" komentolistalle.');
+  tp(id,'dim','');
+
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      const cmd = inp.value.trim();
+      if (!cmd) return;
+      ts.history.unshift(cmd); ts.histIdx = -1;
+      tp(id,'cmd','> '+cmd);
+      inp.value = '';
+      handleCmd2(id, cmd, ts);
+      playClick();
+    } else if (e.key === 'ArrowUp') {
+      ts.histIdx = Math.min(ts.histIdx+1, ts.history.length-1);
+      inp.value = ts.history[ts.histIdx] || '';
+    } else if (e.key === 'ArrowDown') {
+      ts.histIdx = Math.max(ts.histIdx-1, -1);
+      inp.value = ts.histIdx >= 0 ? ts.history[ts.histIdx] : '';
+    }
+  });
+  inp.focus();
+}
+
+function tp(id, cls, text) {
+  const out = document.getElementById('to-'+id);
+  if (!out) return;
+  const l = document.createElement('div');
+  l.className = 'term-line '+cls;
+  l.textContent = text;
+  out.appendChild(l);
+  out.scrollTop = out.scrollHeight;
+}
+
+function handleCmd2(wid, full, ts) {
+  const parts = full.trim().split(/\s+/);
+  const cmd = parts[0].toLowerCase();
+  const args = parts.slice(1);
+
+  switch(cmd) {
+    case 'help':
+      tp(wid,'info','┌─ KOMENNOT ─────────────────────────────────┐');
+      tp(wid,'info','│ ls / dir        - listaa tiedostot         │');
+      tp(wid,'info','│ cd [kansio]     - vaihda hakemistoa        │');
+      tp(wid,'info','│ cat [tiedosto]  - lue tiedosto             │');
+      tp(wid,'info','│ netscan         - skannaa verkko            │');
+      tp(wid,'info','│ netscan -deep   - syvä verkkoanalyysi      │');
+      tp(wid,'info','│ decode [avain]  - pura salattu viesti      │');
+      tp(wid,'info','│ counterhack [ip]- vastatoimenpide          │');
+      tp(wid,'info','│ shred [kohde]   - tuhoa tiedostot          │');
+      tp(wid,'info','│ status          - järjestelmän tila        │');
+      tp(wid,'info','│ clear           - tyhjennä               │');
+      tp(wid,'info','└─────────────────────────────────────────────┘');
+      break;
+
+    case 'ls': case 'dir': {
+      tp(wid,'dim','Hakemisto: '+ts.cwd);
+      const entries = FS2[ts.cwd] || [];
+      entries.forEach(f => tp(wid, f.endsWith('/') ? 'info' : 'success', (f.endsWith('/')? '📁 ':'📄 ')+f));
+      if (!entries.length) tp(wid,'dim','(tyhjä)');
+      break;
+    }
+
+    case 'cd': {
+      if (!ts.cwd) ts.cwd = 'C:/';
+      const t = args[0];
+      if (!t || t === '~') { ts.cwd = 'C:/'; break; }
+      if (t === '..') {
+        const p = ts.cwd.split('/').filter(Boolean);
+        p.pop();
+        ts.cwd = p.length ? p.join('/') + '/' : 'C:/';
+        tp(wid,'dim','>> '+ts.cwd); break;
+      }
+      const np = ts.cwd + t + (t.endsWith('/') ? '' : '/');
+      if (FS2[np]) { ts.cwd = np; tp(wid,'dim','>> '+ts.cwd); }
+      else tp(wid,'err','cd: '+t+': Hakemistoa ei löydy');
+      break;
+    }
+
+    case 'cat': {
+      if (!args[0]) { tp(wid,'err','Käyttö: cat [tiedosto]'); break; }
+      const fn = args[0];
+      const c = FILES2[fn];
+      if (!c) { tp(wid,'err','cat: '+fn+': Tiedostoa ei löydy'); break; }
+      c.split('\n').forEach(l => tp(wid,'dim',l));
+      if (fn === 'intrusion.log') {
+        showNotif('LÖYDETTY', 'Avaimen osa C: kirjain "X"', 'default');
+        tp(wid,'success','[VIHJE TALLENNETTU: Avainosa C = X]');
+      }
+      break;
+    }
+
+    case 'netscan': {
+      const deep = args[0] === '-deep';
+      tp(wid,'info','Verkon skannaus käynnissä...');
+      setTimeout(() => {
+        tp(wid,'dim','192.168.1.1    — ONLINE  (oma reititin)');
+        tp(wid,'dim','192.168.1.42   — OFFLINE (Nova Corp, vanha)');
+        tp(wid,'dim','10.0.0.1       — ONLINE  (tuntematon)');
+        if (deep) {
+          tp(wid,'warn','Syvä analyysi...');
+          setTimeout(() => {
+            tp(wid,'warn','VAROITUS: Piilotettu yhteys löydetty!');
+            tp(wid,'enemy','[GHOST-SIGNAALI] Lähde: salattu proxy');
+            tp(wid,'enemy','Arvioidut solmut: 185.220.101.??');
+            tp(wid,'info','Käytä decode-komentoa selvittääksesi oikea IP.');
+          }, 1500);
+        } else {
+          tp(wid,'dim','Vihje: Kokeile netscan -deep piilotettujen löytämiseen.');
+        }
+      }, 1200);
+      break;
+    }
+
+    case 'decode': {
+      const key = (args[0] || '').toUpperCase();
+      if (!key) { tp(wid,'err','Käyttö: decode [avain]  (3 kirjainta)'); break; }
+      if (key.length !== 3) { tp(wid,'err','Avain on oltava tasan 3 kirjainta.'); break; }
+
+      tp(wid,'info','Puretaan Vigenère-salaus avaimella: '+key+'...');
+      setTimeout(() => {
+        if (key === CORRECT_KEY) {
+          tp(wid,'success','✓ SALAUS PURETTU!');
+          tp(wid,'success','Viesti: "GHOST IP ON '+GHOST_IP+'"');
+          tp(wid,'warn','GHOST:in aktiivinen IP: '+GHOST_IP);
+          G.objectives.decodeMessage = true;
+          G.objectives.findGhostIP = true;
+          G.ghostIP = GHOST_IP;
+          updateObjectives2();
+          showNotif('DEKOODATTU', 'GHOST IP: '+GHOST_IP, 'success');
+          reduceThreat(15);
+        } else {
+          tp(wid,'err','✗ Väärä avain. Tulos on roskapostia.');
+          tp(wid,'dim','Etsi kaikki 3 avaimen osaa:');
+          tp(wid,'dim','  A: ghost_comm_2.enc');
+          tp(wid,'dim','  B: IRC #ghost-watch');
+          tp(wid,'dim','  C: intrusion.log');
+        }
+      }, 1000);
+      break;
+    }
+
+    case 'counterhack': {
+      const ip = args[0];
+      if (!ip) { tp(wid,'err','Käyttö: counterhack [ip-osoite]'); break; }
+      if (!G.ghostIP) { tp(wid,'err','GHOST:in IP ei ole tiedossa. Pura ensin salattu viesti.'); break; }
+      if (ip !== G.ghostIP) {
+        tp(wid,'err','VIRHEELLINEN IP! Vastatoimenpide kohdistui omaan järjestelmääsi!');
+        tp(wid,'err','Järjestelmävaurio: KOHTALAINEN');
+        G.threat = Math.min(100, G.threat + 25);
+        document.getElementById('threat-bar').style.width = G.threat + '%';
+        showNotif('VIRHE', 'Väärä IP! Käytä GHOST:in IP-osoitetta.', 'danger');
+        break;
+      }
+
+      tp(wid,'warn','Kohde: '+ip);
+      tp(wid,'info','Käynnistetään COUNTERHACK v1.0...');
+
+      let dots = 0;
+      const interval = setInterval(() => {
+        dots++;
+        const msgs = [
+          'Reitin laskenta...',
+          'Proxy-ketjun läpäisy... [1/7]',
+          'Proxy-ketjun läpäisy... [3/7]',
+          'Proxy-ketjun läpäisy... [5/7]',
+          'Proxy-ketjun läpäisy... [7/7]',
+          'Yhteys muodostettu...',
+          'Vastatoimenpide käynnistetty...',
+          '████████████████ 100%',
+        ];
+        if (dots <= msgs.length) tp(wid,'dim',msgs[dots-1]);
+        if (dots >= msgs.length) {
+          clearInterval(interval);
+          tp(wid,'success','✓ COUNTERHACK ONNISTUI!');
+          tp(wid,'success','GHOST on katkaistu verkosta.');
+          tp(wid,'warn','Tuhoa nyt jälkesi: shred server');
+          G.objectives.counterHack = true;
+          G.enemyConnected = false;
+          G.threat = Math.max(0, G.threat - 60);
+          document.getElementById('threat-bar').style.width = G.threat + '%';
+          document.getElementById('threat-level').textContent = 'UHKA: NEUTRALOITU';
+          document.getElementById('threat-level').className = '';
+          document.getElementById('alert-banner').classList.remove('active');
+          updateObjectives2();
+          showNotif('COUNTERHACK', 'GHOST neutraloitu! Tuhoa jäljet!', 'success');
+        }
+      }, 700);
+      break;
+    }
+
+    case 'shred': {
+      if (!G.objectives.counterHack) {
+        tp(wid,'err','Suorita COUNTERHACK ensin.');
+        break;
+      }
+      const tgt = args[0] || 'logs';
+      tp(wid,'warn','Tuhotaan: '+tgt+'...');
+      setTimeout(() => {
+        tp(wid,'success','[████████████████████] TUHOTTU');
+        tp(wid,'success','Kaikki jäljet poistettu serveriltä.');
+        tp(wid,'success','Identiteettisi on turvassa.');
+        G.objectives.destroyFiles = true;
+        updateObjectives2();
+        showNotif('OPERAATIO VALMIS', 'Kaikki tavoitteet saavutettu!', 'success');
+        checkWin();
+      }, 1800);
+      break;
+    }
+
+    case 'status':
+      tp(wid,'info','=== JÄRJESTELMÄN TILA ===');
+      tp(wid, G.threat > 60 ? 'err' : 'warn', 'Uhkataso: '+Math.round(G.threat)+'%');
+      tp(wid,'dim','Ghost IP: '+(G.ghostIP || 'tuntematon'));
+      tp(wid,'dim','Counterhack: '+(G.objectives.counterHack ? 'SUORITETTU' : 'EI SUORITETTU'));
+      tp(wid,'dim','Dekoodaus: '+(G.objectives.decodeMessage ? 'VALMIS' : 'KESKEN'));
+      break;
+
+    case 'clear':
+      document.getElementById('to-'+wid).innerHTML = '';
+      break;
+
+    default:
+      tp(wid,'err','Komentoa ei löydy: '+cmd+'. Kirjoita "help".');
+  }
+
+  if (!ts.cwd) ts.cwd = 'C:/';
+}
+
+// ===========================
+// IRC
+// ===========================
+function openIRC() {
+  G.objectives.contactShadow = true;
+  updateObjectives2();
+
+  const id = createWin2('IRC CHAT', 560, 400, 150, 50, 'SALATTU YHTEYS');
+  const wc = document.getElementById('wc-'+id);
+
+  const layout = document.createElement('div');
+  layout.className = 'irc-layout';
+
+  const sidebar = document.createElement('div');
+  sidebar.className = 'irc-sidebar';
+  sidebar.innerHTML = '<h4>KANAVAT</h4>';
+
+  const main = document.createElement('div');
+  main.className = 'irc-main';
+
+  const msgs = document.createElement('div');
+  msgs.className = 'irc-messages';
+  msgs.id = 'irc-msgs-'+id;
+
+  const inpRow = document.createElement('div');
+  inpRow.className = 'irc-input-row';
+  inpRow.innerHTML = `<span class="irc-prompt" id="irc-pmt-${id}">#operative ></span>
+    <input class="irc-input" id="irc-in-${id}" autocomplete="off" spellcheck="false" placeholder="kirjoita viesti...">`;
+
+  main.appendChild(msgs);
+  main.appendChild(inpRow);
+  layout.appendChild(sidebar);
+  layout.appendChild(main);
+  wc.appendChild(layout);
+
+  // Render channels
+  Object.keys(IRC_HISTORY).forEach(ch => {
+    const d = document.createElement('div');
+    d.className = 'irc-channel' + (ch === G.currentChannel ? ' active' : '') +
+      (ch === '#ghost-watch' ? ' unread' : '');
+    d.textContent = ch;
+    d.onclick = () => {
+      G.currentChannel = ch;
+      document.querySelectorAll('.irc-channel').forEach(c => c.classList.remove('active'));
+      d.classList.add('active'); d.classList.remove('unread');
+      document.getElementById('irc-pmt-'+id).textContent = ch + ' >';
+      renderIRC(id);
+    };
+    sidebar.appendChild(d);
+  });
+
+  renderIRC(id);
+
+  const inp = document.getElementById('irc-in-'+id);
+  inp.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const txt = inp.value.trim();
+    if (!txt) return;
+    inp.value = '';
+
+    const now = new Date();
+    const t = String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+    IRC_HISTORY[G.currentChannel].push({ time:t, nick:'operative', cls:'operative', text:txt });
+    renderIRC(id);
+    playClick();
+
+    // Auto-response from SHADOW if on #operative and GHOST intrudes
+    if (G.currentChannel === '#operative' && txt.toLowerCase().includes('avain')) {
+      setTimeout(() => {
+        const nt = String(new Date().getHours()).padStart(2,'0')+':'+String(new Date().getMinutes()).padStart(2,'0');
+        IRC_HISTORY['#operative'].push({ time:nt, nick:'SHADOW', cls:'contact', text:'Avain on: G + (katso #ghost-watch) + (lue intrusion.log). Yhdistä kirjaimet.' });
+        renderIRC(id);
+      }, 1500);
+    }
+
+    // Ghost message appears at high threat
+    if (G.threat > 50 && G.currentChannel === '#operative') {
+      setTimeout(() => {
+        const nt = String(new Date().getHours()).padStart(2,'0')+':'+String(new Date().getMinutes()).padStart(2,'0');
+        IRC_HISTORY['#operative'].push({ time:nt, nick:'GHOST', cls:'ghost', text:'Olen lähes sisällä. Liian myöhäistä.' });
+        renderIRC(id);
+      }, 2000 + Math.random()*2000);
+    }
+  });
+}
+
+function renderIRC(winId) {
+  const container = document.getElementById('irc-msgs-'+winId);
+  if (!container) return;
+  container.innerHTML = '';
+  const history = IRC_HISTORY[G.currentChannel] || [];
+  history.forEach(m => {
+    const d = document.createElement('div');
+    if (m.nick === 'system' || m.cls === 'system') {
+      d.className = 'irc-msg system-msg';
+      d.textContent = '— ' + m.text + ' —';
+    } else {
+      d.className = 'irc-msg';
+      d.innerHTML = `<span class="irc-time">[${m.time}]</span> <span class="irc-nick ${m.cls}">${m.nick}</span>: <span class="irc-text">${m.text}</span>`;
+    }
+    container.appendChild(d);
+  });
+  container.scrollTop = container.scrollHeight;
+}
+
+// ===========================
+// FILE BROWSER
+// ===========================
+function openFiles2(path) {
+  path = path || 'C:/';
+  const id = createWin2('TIEDOSTOT', 520, 400, 200, 80, '');
+  const wc = document.getElementById('wc-'+id);
+
+  const layout = document.createElement('div');
+  layout.style.cssText = 'display:flex;flex:1;overflow:hidden;';
+
+  const tree = document.createElement('div');
+  tree.className = 'file-tree';
+  tree.id = 'ftree-'+id;
+
+  const content = document.createElement('div');
+  content.className = 'file-content';
+  content.id = 'fcontent-'+id;
+  content.textContent = 'Valitse tiedosto lukemiseen...';
+
+  layout.appendChild(tree);
+  layout.appendChild(content);
+
+  const toolbar = document.createElement('div');
+  toolbar.style.cssText = 'padding:6px 10px;border-bottom:1px solid #1a0d00;font-size:10px;color:var(--text-dim);flex-shrink:0;';
+  toolbar.id = 'fpath-'+id;
+  toolbar.textContent = 'Polku: '+path;
+
+  wc.appendChild(toolbar);
+  wc.appendChild(layout);
+
+  let currentPath = path;
+
+  function renderTree(p) {
+    currentPath = p;
+    document.getElementById('fpath-'+id).textContent = 'Polku: '+p;
+    const t = document.getElementById('ftree-'+id);
+    t.innerHTML = '';
+
+    if (p !== 'C:/') {
+      const back = document.createElement('div');
+      back.className = 'tree-item';
+      back.innerHTML = '↩ ..';
+      back.onclick = () => {
+        const parts = p.split('/').filter(Boolean);
+        parts.pop();
+        renderTree(parts.length ? parts.join('/')+'/' : 'C:/');
+      };
+      t.appendChild(back);
+    }
+
+    (FS2[p] || []).forEach(entry => {
+      const isDir = entry.endsWith('/');
+      const item = document.createElement('div');
+      item.className = 'tree-item' + (isDir ? ' dir' : '');
+      item.innerHTML = (isDir ? '📁 ' : '📄 ') + entry;
+      item.onclick = () => {
+        if (isDir) { renderTree(p + entry); return; }
+        document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('selected'));
+        item.classList.add('selected');
+        const fc = document.getElementById('fcontent-'+id);
+        const c = FILES2[entry];
+        if (!c) { fc.textContent = '[Tiedostoa ei löydy tai se on binääriä]'; return; }
+        fc.textContent = c;
+        if (entry === 'intrusion.log') showNotif('VIHJE', 'Avaimen osa C on "X"', 'default');
+        if (entry === 'ghost_comm_2.enc') showNotif('VIHJE', 'Avaimen osa A on "G"', 'default');
+      };
+      t.appendChild(item);
+    });
+  }
+
+  renderTree(currentPath);
+}
+
+// ===========================
+// NETWORK MAP
+// ===========================
+function openNetMap() {
+  const id = createWin2('NETWORK MONITOR', 540, 400, 180, 60, 'LIVE');
+  const wc = document.getElementById('wc-'+id);
+
+  const toolbar = document.createElement('div');
+  toolbar.className = 'netmap-toolbar';
+  toolbar.innerHTML = `
+    <div class="net-legend">
+      <span><span style="color:var(--green)">●</span> Online</span>
+      <span><span style="color:var(--text-dim)">●</span> Offline</span>
+      <span><span style="color:var(--red)">●</span> Vihamielinen</span>
+    </div>
+    <span style="font-size:10px;color:var(--amber-dim);margin-left:auto;">Tuplaklikkaa nodea</span>
+  `;
+
+  const canvas = document.createElement('canvas');
+  canvas.style.cssText = 'width:100%;height:100%;background:transparent;';
+
+  const mapDiv = document.createElement('div');
+  mapDiv.className = 'netmap-canvas';
+  mapDiv.appendChild(canvas);
+
+  wc.appendChild(toolbar);
+  wc.appendChild(mapDiv);
+
+  // Render after layout
+  setTimeout(() => drawNetMap(canvas, id), 100);
+}
+
+function drawNetMap(canvas, winId) {
+  const resize = () => {
+    canvas.width = canvas.parentElement.offsetWidth;
+    canvas.height = canvas.parentElement.offsetHeight;
+    renderMap();
+  };
+
+  const nodes = [
+    { id:'self', label:'YOU\n192.168.1.10', x:0.5, y:0.5, color:'#00ff88', status:'online' },
+    { id:'router', label:'REITITIN\n192.168.1.1', x:0.25, y:0.5, color:'#ffaa00', status:'online' },
+    { id:'nova', label:'NOVA CORP\n192.168.1.42', x:0.75, y:0.3, color:'#555', status:'offline' },
+    { id:'unknown', label:'TUNTEMATON\n10.0.0.1', x:0.2, y:0.25, color:'#ffaa00', status:'online' },
+    { id:'ghost', label:'GHOST\n???', x:0.8, y:0.7, color:'#ff3333', status:'hostile' },
+    { id:'proxy1', label:'PROXY-1', x:0.6, y:0.75, color:'#ff3333', status:'hostile' },
+    { id:'proxy2', label:'PROXY-2', x:0.7, y:0.55, color:'#ff5555', status:'hostile' },
+  ];
+
+  const edges = [
+    ['self','router'], ['router','nova'], ['router','unknown'],
+    ['self','proxy2'], ['proxy2','proxy1'], ['proxy1','ghost'],
+  ];
+
+  let ghostPulse = 0;
+
+  function renderMap() {
+    const W = canvas.width, H = canvas.height;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0,0,W,H);
+
+    // Background grid
+    ctx.strokeStyle = '#1a0d00';
+    ctx.lineWidth = 0.5;
+    for (let x=0;x<W;x+=40) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+    for (let y=0;y<H;y+=40) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+
+    ghostPulse = (ghostPulse + 0.05) % (Math.PI*2);
+
+    // Edges
+    edges.forEach(([a,b]) => {
+      const na = nodes.find(n=>n.id===a), nb = nodes.find(n=>n.id===b);
+      if (!na||!nb) return;
+      const isHostile = na.status==='hostile' || nb.status==='hostile';
+      ctx.beginPath();
+      ctx.strokeStyle = isHostile ? `rgba(255,51,51,${0.3+0.2*Math.sin(ghostPulse)})` : '#2a1a00';
+      ctx.lineWidth = isHostile ? 1.5 : 1;
+      if (isHostile) ctx.setLineDash([4,4]);
+      else ctx.setLineDash([]);
+      ctx.moveTo(na.x*W, na.y*H);
+      ctx.lineTo(nb.x*W, nb.y*H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    });
+
+    // Nodes
+    nodes.forEach(n => {
+      const x = n.x*W, y = n.y*H;
+      const r = n.id==='self' ? 22 : 16;
+
+      // Glow
+      if (n.status==='hostile') {
+        ctx.beginPath();
+        ctx.arc(x,y,r+8+4*Math.sin(ghostPulse),0,Math.PI*2);
+        ctx.fillStyle = `rgba(255,51,51,${0.1+0.1*Math.sin(ghostPulse)})`;
+        ctx.fill();
+      }
+
+      ctx.beginPath();
+      ctx.arc(x,y,r,0,Math.PI*2);
+      ctx.fillStyle = n.color+'22';
+      ctx.fill();
+      ctx.strokeStyle = n.color;
+      ctx.lineWidth = n.id==='self' ? 2 : 1.5;
+      ctx.stroke();
+
+      // Inner dot
+      ctx.beginPath();
+      ctx.arc(x,y,4,0,Math.PI*2);
+      ctx.fillStyle = n.color;
+      ctx.fill();
+
+      // Label
+      const lines = n.label.split('\n');
+      ctx.fillStyle = n.color;
+      ctx.font = n.id==='self' ? 'bold 11px Courier Prime' : '10px Courier Prime';
+      ctx.textAlign = 'center';
+      lines.forEach((l,i) => ctx.fillText(l, x, y+r+14+i*12));
+    });
+
+    // Threat indicator
+    if (G.threat > 0) {
+      ctx.fillStyle = `rgba(255,51,51,${0.6+0.3*Math.sin(ghostPulse)})`;
+      ctx.font = 'bold 11px Orbitron';
+      ctx.textAlign = 'left';
+      ctx.fillText('⚠ GHOST MURTAUTUU: '+Math.round(G.threat)+'%', 10, 20);
+    }
+
+    if (G.ghostIP && G.objectives.counterHack) {
+      const gn = nodes.find(n=>n.id==='ghost');
+      if (gn) { gn.color = '#555'; gn.status = 'offline'; gn.label = 'GHOST\n[NEUTRALOITU]'; }
+    }
+  }
+
+  const animLoop = setInterval(() => {
+    if (!document.getElementById('win-'+winId)) { clearInterval(animLoop); return; }
+    renderMap();
+  }, 50);
+
+  resize();
+  window.addEventListener('resize', resize);
+}
+
+// ===========================
+// DECODER (Vigenère puzzle)
+// ===========================
+function openDecoder() {
+  const id = createWin2('DEKOODERI', 500, 360, 220, 100, 'VIGENÈRE');
+  const wc = document.getElementById('wc-'+id);
+
+  const toolbar = document.createElement('div');
+  toolbar.className = 'decoder-toolbar';
+  toolbar.innerHTML = `
+    <span>Salaustyyppi: VIGENÈRE</span>
+    <span style="color:var(--amber)">Syötä 3-kirjaiminen avain</span>
+    <span style="color:var(--green)" id="dec-result-${id}"></span>
+  `;
+
+  const grid = document.createElement('div');
+  grid.className = 'decoder-grid';
+
+  // Avain-syöttö
+  const keyRow = document.createElement('div');
+  keyRow.style.cssText = 'display:flex;gap:8px;align-items:center;padding:12px;border-bottom:1px solid #1a0d00;flex-shrink:0;';
+  keyRow.innerHTML = `
+    <span style="color:var(--text-dim);font-size:12px;width:80px;">AVAIN:</span>
+    <input maxlength="1" class="decoder-input" id="dk0-${id}" placeholder="_">
+    <input maxlength="1" class="decoder-input" id="dk1-${id}" placeholder="_">
+    <input maxlength="1" class="decoder-input" id="dk2-${id}" placeholder="_">
+    <button class="btn" style="margin-left:12px;padding:6px 14px;" onclick="tryDecode(${id})">PURA</button>
+  `;
+
+  // Salattu teksti näkyviin
+  const encoded = document.createElement('div');
+  encoded.style.cssText = 'padding:12px;flex-shrink:0;';
+  encoded.innerHTML = `
+    <div style="color:var(--text-dim);font-size:11px;margin-bottom:8px;">SALATTU TEKSTI:</div>
+    <div style="font-family:\'Courier Prime\',monospace;font-size:18px;color:var(--amber);letter-spacing:4px;text-shadow:var(--glow);">ZLSYW BKFFY AIOVM PQNWK</div>
+    <div style="color:var(--text-dim);font-size:10px;margin-top:6px;font-style:italic;">Vihje: G__ + __H + __X</div>
+  `;
+
+  const result = document.createElement('div');
+  result.style.cssText = 'padding:12px;font-size:14px;min-height:40px;color:var(--green);font-family:\'Courier Prime\',monospace;';
+  result.id = 'dec-out-'+id;
+
+  const hints = document.createElement('div');
+  hints.style.cssText = 'padding:8px 12px;border-top:1px solid #1a0d00;font-size:10px;color:var(--text-dim);flex-shrink:0;';
+  hints.innerHTML = `Osa A: ghost_comm_2.enc | Osa B: IRC #ghost-watch | Osa C: intrusion.log`;
+
+  wc.appendChild(toolbar);
+  wc.appendChild(keyRow);
+  wc.appendChild(encoded);
+  wc.appendChild(result);
+  wc.appendChild(hints);
+
+  // Auto-advance input boxes
+  ['dk0','dk1','dk2'].forEach((dk, i) => {
+    const el = document.getElementById(dk+'-'+id);
+    el.addEventListener('input', () => {
+      el.value = el.value.toUpperCase().slice(-1);
+      if (el.value && i < 2) document.getElementById('dk'+(i+1)+'-'+id).focus();
+    });
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter') tryDecode(id);
+    });
+  });
+}
+
+window.tryDecode = function(id) {
+  const k0 = document.getElementById('dk0-'+id)?.value.toUpperCase() || '';
+  const k1 = document.getElementById('dk1-'+id)?.value.toUpperCase() || '';
+  const k2 = document.getElementById('dk2-'+id)?.value.toUpperCase() || '';
+  const key = k0+k1+k2;
+  const out = document.getElementById('dec-out-'+id);
+  if (!out) return;
+
+  if (key.length < 3) { out.style.color='var(--red)'; out.textContent = '✗ Avain on liian lyhyt.'; return; }
+
+  if (key === CORRECT_KEY) {
+    out.style.color = 'var(--green)';
+    out.textContent = '✓ PURETTU: "GHOST IP ON '+GHOST_IP+'"';
+    G.objectives.decodeMessage = true;
+    G.objectives.findGhostIP = true;
+    G.ghostIP = GHOST_IP;
+    updateObjectives2();
+    showNotif('DEKOODERAUS ONNISTUI', 'GHOST IP: '+GHOST_IP, 'success');
+    reduceThreat(15);
+  } else {
+    out.style.color = 'var(--red)';
+    out.textContent = '✗ Väärä avain. Tulos: [ROSKAtekstia]';
+    playError2();
+  }
+};
+
+// ===========================
+// NOTIFICATIONS
+// ===========================
+function showNotif(title, msg, type) {
+  const c = document.getElementById('notifications');
+  const n = document.createElement('div');
+  n.className = 'notif '+(type||'');
+  n.innerHTML = `<div class="notif-title">${title}</div><div>${msg}</div>`;
+  c.appendChild(n);
+  setTimeout(() => n.remove(), 4000);
+}
+
+// ===========================
+// START MENU
+// ===========================
+let startOpen = false;
+function toggleStartMenu() {
+  startOpen = !startOpen;
+  let menu = document.getElementById('start-menu-2');
+  if (!menu) {
+    menu = document.createElement('div');
+    menu.id = 'start-menu-2';
+    menu.style.cssText = `position:absolute;bottom:42px;left:0;background:#0d0800;
+      border:1px solid var(--amber-dim);border-bottom:none;min-width:200px;z-index:200;display:none;`;
+    menu.innerHTML = `
+      <div style="padding:8px 14px;font-family:'Orbitron',sans-serif;font-size:9px;letter-spacing:3px;color:var(--amber-dim);border-bottom:1px solid #1a0d00;">GHOST PROTOCOL v2.4</div>
+      <div class="tree-item" ondblclick="openTerminal2();toggleStartMenu()" style="padding:10px 16px;">⬛ Terminal</div>
+      <div class="tree-item" ondblclick="openIRC();toggleStartMenu()" style="padding:10px 16px;">💬 IRC Chat</div>
+      <div class="tree-item" ondblclick="openFiles2();toggleStartMenu()" style="padding:10px 16px;">📁 Tiedostot</div>
+      <div class="tree-item" ondblclick="openNetMap();toggleStartMenu()" style="padding:10px 16px;">🔭 Net Monitor</div>
+      <div class="tree-item" ondblclick="openDecoder();toggleStartMenu()" style="padding:10px 16px;">🔐 Dekooderi</div>
+      <div style="border-top:1px solid #1a0d00;padding:8px 14px;font-size:10px;color:var(--text-dim);">Uhkataso: <span id="sm-threat">MATALA</span></div>
+    `;
+    document.getElementById('taskbar').appendChild(menu);
+  }
+  menu.style.display = startOpen ? 'block' : 'none';
+}
+
+document.addEventListener('mousedown', e => {
+  if (startOpen) {
+    const menu = document.getElementById('start-menu-2');
+    const btn = document.getElementById('start-btn');
+    if (menu && !menu.contains(e.target) && e.target !== btn) {
+      startOpen = false; menu.style.display = 'none';
+    }
+  }
+});
+
+// ===========================
+// SOUNDS
+// ===========================
+let ctx2 = null;
+function getCtx() {
+  if (!ctx2) ctx2 = new (window.AudioContext||window.webkitAudioContext)();
+  return ctx2;
+}
+function playClick() {
+  try {
+    const c = getCtx(); const o = c.createOscillator(); const g = c.createGain();
+    o.connect(g); g.connect(c.destination);
+    o.type='square'; o.frequency.setValueAtTime(600+Math.random()*200, c.currentTime);
+    g.gain.setValueAtTime(0.015, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime+0.04);
+    o.start(); o.stop(c.currentTime+0.04);
+  } catch(e){}
+}
+function playError2() {
+  try {
+    const c = getCtx(); const o = c.createOscillator(); const g = c.createGain();
+    o.connect(g); g.connect(c.destination);
+    o.type='sawtooth'; o.frequency.setValueAtTime(150, c.currentTime);
+    o.frequency.exponentialRampToValueAtTime(80, c.currentTime+0.25);
+    g.gain.setValueAtTime(0.06, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime+0.25);
+    o.start(); o.stop(c.currentTime+0.25);
+  } catch(e){}
+}
+
+// ===========================
+// START
+// ===========================
+boot();
+</script>
+</body>
+</html>
